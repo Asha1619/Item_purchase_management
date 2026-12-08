@@ -1,12 +1,15 @@
 :root {
-  --bg: #f5f7fb;
+  /* Option 1 (Professional Blue) + Aqua Green accent */
+  --bg: #f4f8fa;
   --surface: #ffffff;
-  --surface-alt: #f0f4f8;
+  --surface-alt: #eef6f7;
   --text: #1f2937;
   --muted: #6b7280;
-  --border: #dbe3ee;
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
+  --border: #d7e5ea;
+  --primary: #0fa4a9;
+  --primary-dark: #0b8b8f;
+  --primary-soft: #e6f8f8;
+  --navy: #1e3a5f;
   --danger: #dc2626;
   --danger-dark: #b91c1c;
   --success-bg: #ecfdf5;
