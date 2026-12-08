@@ -39,16 +39,6 @@ cd backend
 npm install
 ```
 
-Create a `.env` file inside `backend` folder:
-
-```env
-PORT=5000
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=item_purchase_db
-DB_PORT=3306
-```
 
 Run backend:
 
@@ -84,7 +74,4 @@ Frontend URL: `http://localhost:5173`
 - `/api/purchases`
 - `/api/purchases/stock/summary`
 
-## Note
 
-- Do not upload `.env` file to GitHub.
-- Make sure MySQL is running before starting backend.
