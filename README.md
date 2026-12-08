@@ -1,90 +1,150 @@
 # Item Purchase Management
 
-Simple full-stack project (React + Express + MySQL) for managing item types, items, purchases, and stock.
+A simple full-stack **Item Purchase Management** web application for managing item categories, items, purchases, and current stock.  
+This project was built as a fresher-level full-stack assignment using **React (Vite)**, **Node.js/Express**, and **MySQL**.
+
+## Features
+
+- **Dashboard**: quick overview of total item types, items, and purchases.
+- **Item Types**: create, view, update, and delete item categories.
+- **Items**: add, edit, view, delete, and list items.
+- **Opening Stock (In-hand Qty)**: set initial stock when adding an item (and update later if needed).
+- **Purchases**: create purchase entries with multiple line items.
+- **Automatic Stock Update**: stock quantity increases automatically when a purchase is created.
+- **Stock View**: view current in-hand stock for items.
+- **Simple REST API**: Express backend with MySQL database.
+
+## Tech Stack
+
+- **Frontend**: React, Vite, React Router, Axios
+- **Backend**: Node.js, Express.js, mysql2, dotenv, cors
+- **Database**: MySQL
 
 ## Project Structure
 
-- `backend/` - Express.js API
-- `frontend/` - React (Vite) UI
-- `database/` - MySQL schema and sample data
+```text
+item-purchase-management/
+├── backend/                 # Express.js backend
+│   ├── config/              # Database connection
+│   ├── controllers/         # Request/business logic
+│   ├── routes/              # API routes
+│   ├── middleware/          # Error handling middleware
+│   ├── server.js            # Backend entry point
+│   ├── .env.example         # Environment variable template
+│   └── package.json
+├── frontend/                # React frontend (Vite)
+│   ├── src/
+│   │   ├── components/      # Reusable UI components
+│   │   ├── pages/           # App pages/screens
+│   │   ├── services/        # API service functions
+│   │   └── styles/          # CSS styles
+│   └── package.json
+├── database/                # SQL files
+│   ├── schema.sql           # Database + table creation
+│   └── sample_data.sql      # Sample records (optional)
+└── README.md
+```
 
 ## Prerequisites
 
-- Node.js (LTS)
-- MySQL Server
+- Node.js (LTS recommended)
+- MySQL Server 8.0+ (or compatible MySQL/MariaDB)
 
-## 1) Database Setup
+## Setup Instructions
 
-1. Open MySQL (Workbench / phpMyAdmin / MySQL CLI).
-2. Run the SQL file:
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Asha1619/Item_purchase_management.git
+cd Item_purchase_management
+```
+
+### 2. Set up the database (MySQL)
+
+1. Open MySQL Workbench / MySQL CLI.
+2. Run the schema file:
    - `database/schema.sql`
 3. (Optional) Run sample data:
    - `database/sample_data.sql`
 
 This creates the database `item_purchase_db` and required tables.
 
-## 2) Backend Setup (Simple)
+### 3. Configure and run the backend
 
-1. Open terminal in `backend/`
-2. Install packages (already done if `node_modules` exists):
-   ```bash
-   npm install
-   ```
-3. Check `.env` and update MySQL password if needed:
-   ```env
-   PORT=5000
-   DB_HOST=localhost
-   DB_USER=root
-   DB_PASSWORD=
-   DB_NAME=item_purchase_db
-   DB_PORT=3306
-   ```
-4. Start backend:
-   ```bash
-   npm run dev
-   ```
-   (or `npm start`)
+```bash
+cd backend
+npm install
+```
 
-Backend runs on: `http://localhost:5000`
+Create a `.env` file in `backend/` (you can copy from `.env.example`):
 
-## 3) Frontend Setup
+```env
+PORT=5000
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=item_purchase_db
+DB_PORT=3306
+```
 
-1. Open terminal in `frontend/`
-2. Install packages (already done if `node_modules` exists):
-   ```bash
-   npm install
-   ```
-3. Start frontend:
-   ```bash
-   npm run dev
-   ```
+Start the backend:
 
-Frontend runs on: `http://localhost:5173`
+```bash
+npm run dev
+```
 
-## API Endpoints (Backend)
+Backend runs at: `http://localhost:5000`
 
-- `GET /api/item-types`
-- `POST /api/item-types`
-- `PUT /api/item-types/:id`
-- `DELETE /api/item-types/:id`
+### 4. Configure and run the frontend
 
-- `GET /api/items`
-- `GET /api/items/:id`
-- `POST /api/items`
-- `PUT /api/items/:id`
-- `DELETE /api/items/:id`
+Open a new terminal:
 
-- `GET /api/purchases`
-- `GET /api/purchases/:id`
-- `POST /api/purchases`
-- `GET /api/purchases/stock/summary`
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-## Notes (Simple Beginner Setup)
+Frontend runs at: `http://localhost:5173`
 
-- The backend uses a MySQL connection pool (`mysql2/promise`).
-- Purchase creation uses a transaction:
-  - saves purchase
-  - saves purchase items
-  - updates item stock quantities
-- If your frontend can't connect, confirm backend is running on port `5000`.
-- If DB connection fails, check `.env` values (especially `DB_PASSWORD`).
+> The frontend API base URL is configured in `frontend/src/services/api.js` (defaults to `http://localhost:5000/api`).
+
+## How to Use (Basic Flow)
+
+1. Create **Item Types** (e.g., Electronics, Stationery).
+2. Add **Items** and enter **Opening Stock (In-hand Qty)** if available.
+3. Create a **Purchase** to record supplier purchases.
+4. View **Purchases** and **Stock** to confirm stock updates.
+
+## API Endpoints
+
+### Item Types
+- `GET /api/item-types` - Get all item types
+- `GET /api/item-types/:id` - Get item type by ID
+- `POST /api/item-types` - Create item type
+- `PUT /api/item-types/:id` - Update item type
+- `DELETE /api/item-types/:id` - Delete item type
+
+### Items
+- `GET /api/items` - Get all items
+- `GET /api/items/:id` - Get item by ID
+- `POST /api/items` - Create item (supports `stock_quantity` / opening stock)
+- `PUT /api/items/:id` - Update item
+- `DELETE /api/items/:id` - Delete item
+
+### Purchases / Stock
+- `GET /api/purchases` - Get all purchases
+- `GET /api/purchases/:id` - Get purchase details (with items)
+- `POST /api/purchases` - Create purchase (also updates item stock)
+- `GET /api/purchases/stock/summary` - Get stock summary
+
+## Notes
+
+- Do not commit your real `.env` file (it contains database credentials).
+- Purchase creation uses a database transaction to save purchase details and update stock safely.
+- If the frontend cannot load data, make sure the backend is running and the database credentials in `backend/.env` are correct.
+
+## Author
+
+**Asha** (Asha1619)  
+GitHub: https://github.com/Asha1619
