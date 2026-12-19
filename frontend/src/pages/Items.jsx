@@ -100,14 +100,16 @@ export default function Items() {
 
   const columns = [
     { key: 'id', header: 'Item ID' },
+    { key: 'item_code', header: 'Item Code', render: (r) => r.item_code || '-' },
     {
       key: 'name',
       header: 'Name',
       render: (r) => <Link className="link" to={`/items/${r.id}`}>{r.name}</Link>,
     },
-    { key: 'type_name', header: 'Type', render: (r) => r.type_name || '—' },
+    { key: 'type_name', header: 'Type', render: (r) => r.type_name || '-' },
     { key: 'purchase_date', header: 'Purchase Date', render: (r) => fmtDate(r.purchase_date) },
     { key: 'stock_available', header: 'Current Stock', render: (r) => r.stock_available ?? 0 },
+    { key: 'cost_price', header: 'Cost Price', render: (r) => Number(r.cost_price || 0).toFixed(2) },
     {
       key: 'availability',
       header: 'Availability',

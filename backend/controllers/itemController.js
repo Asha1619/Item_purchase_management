@@ -12,17 +12,29 @@ function toBool(value, fallback = true) {
   return fallback;
 }
 
+function toMoney(value, fieldName) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    const err = new Error(`${fieldName} must be 0 or more`);
+    err.statusCode = 400;
+    throw err;
+  }
+  return Math.round(num * 100) / 100;
+}
+
 function normalizeItem(row) {
   if (!row) return row;
   const stock = Number(row.stock_available || 0);
   const active = row.active === 0 || row.active === false ? 0 : 1;
   return {
     id: row.id,
+    item_code: row.item_code || '',
     name: row.name,
     item_type_id: row.item_type_id,
     type_name: row.type_name,
     purchase_date: row.purchase_date,
     stock_available: stock,
+    cost_price: Number(row.cost_price || 0),
     active,
     status: active ? 'Active' : 'Inactive',
     availability: stock > 0 ? 'In Stock' : 'Out of Stock',
@@ -32,7 +44,7 @@ function normalizeItem(row) {
 }
 
 const ITEM_SELECT = `
-  SELECT i.id, i.name, i.item_type_id, i.purchase_date, i.stock_available, i.active,
+  SELECT i.id, i.item_code, i.name, i.item_type_id, i.purchase_date, i.stock_available, i.cost_price, i.active,
          i.created_at, i.updated_at, t.type_name
   FROM items i
   JOIN item_types t ON i.item_type_id = t.id
@@ -49,8 +61,8 @@ async function getAllItems(req, res, next) {
       params.push(item_type_id);
     }
     if (search) {
-      sql += ' AND i.name LIKE ?';
-      params.push(`%${search}%`);
+      sql += ' AND (i.name LIKE ? OR i.item_code LIKE ?)';
+      params.push(`%${search}%`, `%${search}%`);
     }
     if (active === 'true' || active === '1') {
       sql += ' AND i.active = 1';
@@ -79,9 +91,11 @@ async function getItemById(req, res, next) {
 async function createItem(req, res, next) {
   try {
     const name = String(req.body.name || '').trim();
+    const itemCode = String(req.body.item_code || '').trim() || null;
     const itemTypeId = req.body.item_type_id;
     const purchaseDate = req.body.purchase_date;
     const stockRaw = req.body.stock_available;
+    const costPrice = toMoney(req.body.cost_price ?? 0, 'Cost price');
     const active = toBool(req.body.active, true);
 
     if (!name) return res.status(400).json({ message: 'Item name is required' });
@@ -99,9 +113,9 @@ async function createItem(req, res, next) {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO items (name, item_type_id, purchase_date, stock_available, active)
-       VALUES (?, ?, ?, ?, ?)`,
-      [name, itemTypeId, purchaseDate, stock, active ? 1 : 0]
+      `INSERT INTO items (item_code, name, item_type_id, purchase_date, stock_available, cost_price, active)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [itemCode, name, itemTypeId, purchaseDate, stock, costPrice, active ? 1 : 0]
     );
 
     const [rows] = await pool.query(`${ITEM_SELECT} WHERE i.id = ?`, [result.insertId]);
@@ -114,9 +128,11 @@ async function createItem(req, res, next) {
 async function updateItem(req, res, next) {
   try {
     const name = String(req.body.name || '').trim();
+    const itemCode = String(req.body.item_code || '').trim() || null;
     const itemTypeId = req.body.item_type_id;
     const purchaseDate = req.body.purchase_date;
     const stockRaw = req.body.stock_available;
+    const costPrice = toMoney(req.body.cost_price ?? 0, 'Cost price');
     const active = req.body.active;
 
     if (!name) return res.status(400).json({ message: 'Item name is required' });
@@ -135,9 +151,9 @@ async function updateItem(req, res, next) {
 
     const [result] = await pool.query(
       `UPDATE items
-       SET name = ?, item_type_id = ?, purchase_date = ?, stock_available = ?, active = ?
+       SET item_code = ?, name = ?, item_type_id = ?, purchase_date = ?, stock_available = ?, cost_price = ?, active = ?
        WHERE id = ?`,
-      [name, itemTypeId, purchaseDate, stock, toBool(active, true) ? 1 : 0, req.params.id]
+      [itemCode, name, itemTypeId, purchaseDate, stock, costPrice, toBool(active, true) ? 1 : 0, req.params.id]
     );
     if (result.affectedRows === 0) return res.status(404).json({ message: 'Item not found' });
 

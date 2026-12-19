@@ -5,9 +5,10 @@ A simple full-stack application for managing **Item Types, Items, Purchases/Orde
 ## Features
 
 - Create, view, update, and delete Item Types.
-- Item Master with: Item Name, Item Type, Purchase Date, Stock Available, and Active/Inactive status.
+- Item Master with: Item Code, Item Name, Item Type, Purchase Date, Stock Available, Cost Price, and Active/Inactive status.
 - Item actions: Create, View Details, Update, Activate/Deactivate, and Delete (only when the item has no purchase history).
-- Create one Purchase/Order with a unique Order ID and multiple items/quantities.
+- Create one Purchase/Order with a unique Order ID, Customer Name, purchase date, and multiple items/quantities.
+- Enter a per-unit Selling Price for each purchase line; Total Selling Price is calculated as `quantity × selling price`.
 - Backend validation: active item, positive quantity, sufficient stock, no negative stock, no duplicate items in one order.
 - Purchase creation uses a MySQL transaction: save purchase + purchase items + deduct stock together.
 - Purchase update adjusts stock using the difference between old and new quantity.
@@ -135,7 +136,7 @@ Create an item:
 ```bash
 curl -X POST http://localhost:5000/api/items ^
   -H "Content-Type: application/json" ^
-  -d "{\"name\":\"Laptop\",\"item_type_id\":1,\"purchase_date\":\"2026-12-01\",\"stock_available\":10,\"active\":true}"
+  -d "{\"item_code\":\"ITM-001\",\"name\":\"Laptop\",\"item_type_id\":1,\"purchase_date\":\"2026-12-01\",\"stock_available\":10,\"cost_price\":45000.00,\"active\":true}"
 ```
 
 `DELETE /api/items/:id` returns `400` if the item was used in any purchase. Mark it Inactive instead.
@@ -156,7 +157,7 @@ Create a purchase:
 ```bash
 curl -X POST http://localhost:5000/api/purchases ^
   -H "Content-Type: application/json" ^
-  -d "{\"order_id\":\"PO-00001\",\"purchase_date\":\"2026-12-10\",\"items\":[{\"item_id\":1,\"quantity\":2},{\"item_id\":2,\"quantity\":5}]}"
+  -d "{\"order_id\":\"PO-00001\",\"customer_name\":\"Asha\",\"purchase_date\":\"2026-12-10\",\"items\":[{\"item_id\":1,\"quantity\":2,\"selling_price\":50000.00},{\"item_id\":2,\"quantity\":5,\"selling_price\":650.00}]}"
 ```
 
 Update a purchase:
@@ -164,7 +165,7 @@ Update a purchase:
 ```bash
 curl -X PUT http://localhost:5000/api/purchases/1 ^
   -H "Content-Type: application/json" ^
-  -d "{\"order_id\":\"PO-00001\",\"purchase_date\":\"2026-12-10\",\"items\":[{\"item_id\":1,\"quantity\":3}]}"
+  -d "{\"order_id\":\"PO-00001\",\"customer_name\":\"Asha\",\"purchase_date\":\"2026-12-10\",\"items\":[{\"item_id\":1,\"quantity\":3,\"selling_price\":50000.00}]}"
 ```
 
 ### Example error responses

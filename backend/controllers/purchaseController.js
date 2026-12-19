@@ -14,6 +14,14 @@ function normalizeOrderId(value) {
   return orderId;
 }
 
+function toMoney(value, fieldName, { allowZero = true } = {}) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || (allowZero ? num < 0 : num <= 0)) {
+    throw makeHttpError(`${fieldName} must be ${allowZero ? '0 or more' : 'greater than zero'}`, 400);
+  }
+  return Math.round(num * 100) / 100;
+}
+
 function normalizePurchaseItems(items) {
   if (!Array.isArray(items) || items.length === 0) {
     throw makeHttpError('Purchase must contain at least one item', 400);
@@ -25,6 +33,7 @@ function normalizePurchaseItems(items) {
   for (const line of items) {
     const itemId = Number(line.item_id);
     const quantity = Number(line.quantity);
+    const sellingPrice = toMoney(line.selling_price ?? 0, 'Selling price');
 
     if (!Number.isInteger(itemId) || itemId <= 0) {
       throw makeHttpError('Each item must be valid', 400);
@@ -37,7 +46,7 @@ function normalizePurchaseItems(items) {
     }
 
     seen.add(itemId);
-    lines.push({ item_id: itemId, quantity });
+    lines.push({ item_id: itemId, quantity, selling_price: sellingPrice });
   }
 
   return lines;
@@ -45,8 +54,8 @@ function normalizePurchaseItems(items) {
 
 async function getPurchaseItems(connection, purchaseId) {
   const [rows] = await connection.query(
-    `SELECT pi.id, pi.item_id, pi.quantity,
-            i.name AS item_name, i.stock_available AS current_stock, i.active,
+    `SELECT pi.id, pi.item_id, pi.quantity, pi.cost_price, pi.selling_price,
+            i.name AS item_name, i.item_code, i.stock_available AS current_stock, i.active,
             t.type_name
      FROM purchase_items pi
      JOIN items i ON pi.item_id = i.id
@@ -61,8 +70,13 @@ async function getPurchaseItems(connection, purchaseId) {
 async function getAllPurchases(req, res, next) {
   try {
     const [rows] = await pool.query(`
-      SELECT p.id, p.order_id, p.purchase_date, p.created_at, p.updated_at
+      SELECT p.id, p.order_id, p.customer_name, p.purchase_date, p.created_at, p.updated_at,
+             COUNT(pi.id) AS item_count,
+             COALESCE(SUM(pi.quantity), 0) AS total_quantity,
+             COALESCE(SUM(pi.quantity * pi.selling_price), 0) AS total_selling_price
       FROM purchases p
+      LEFT JOIN purchase_items pi ON p.id = pi.purchase_id
+      GROUP BY p.id
       ORDER BY p.id DESC
     `);
     res.json(rows);
@@ -74,14 +88,18 @@ async function getAllPurchases(req, res, next) {
 async function getPurchaseById(req, res, next) {
   try {
     const [purchases] = await pool.query(
-      `SELECT id, order_id, purchase_date, created_at, updated_at
+      `SELECT id, order_id, customer_name, purchase_date, created_at, updated_at
        FROM purchases WHERE id = ?`,
       [req.params.id]
     );
     if (purchases.length === 0) return res.status(404).json({ message: 'Purchase not found' });
 
     const items = await getPurchaseItems(pool, req.params.id);
-    res.json({ ...purchases[0], items });
+    const totalSellingPrice = items.reduce(
+      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.selling_price) || 0),
+      0
+    );
+    res.json({ ...purchases[0], items, total_selling_price: Math.round(totalSellingPrice * 100) / 100 });
   } catch (err) {
     next(err);
   }
@@ -91,6 +109,7 @@ async function createPurchase(req, res, next) {
   const connection = await pool.getConnection();
   try {
     const orderId = normalizeOrderId(req.body.order_id);
+    const customerName = String(req.body.customer_name || '').trim() || null;
     const purchaseDate = req.body.purchase_date;
 
     if (!purchaseDate || !isValidDateString(String(purchaseDate))) {
@@ -110,7 +129,7 @@ async function createPurchase(req, res, next) {
     const lockedItems = new Map();
     for (const line of lines) {
       const [rows] = await connection.query(
-        'SELECT id, name, active, stock_available FROM items WHERE id = ? FOR UPDATE',
+        'SELECT id, name, active, stock_available, cost_price FROM items WHERE id = ? FOR UPDATE',
         [line.item_id]
       );
       if (rows.length === 0) throw makeHttpError(`Item not found (ID: ${line.item_id})`, 404);
@@ -127,15 +146,20 @@ async function createPurchase(req, res, next) {
     }
 
     const [purchaseResult] = await connection.query(
-      'INSERT INTO purchases (order_id, purchase_date) VALUES (?, ?)',
-      [orderId, purchaseDate]
+      'INSERT INTO purchases (order_id, customer_name, purchase_date) VALUES (?, ?, ?)',
+      [orderId, customerName, purchaseDate]
     );
     const purchaseId = purchaseResult.insertId;
 
     for (const line of lines) {
+      const item = lockedItems.get(line.item_id);
+      const costPrice = toMoney(item.cost_price ?? 0, 'Cost price');
+      const sellingPrice = toMoney(line.selling_price ?? 0, 'Selling price');
+
       await connection.query(
-        'INSERT INTO purchase_items (purchase_id, item_id, quantity) VALUES (?, ?, ?)',
-        [purchaseId, line.item_id, line.quantity]
+        `INSERT INTO purchase_items (purchase_id, item_id, quantity, cost_price, selling_price)
+         VALUES (?, ?, ?, ?, ?)`,
+        [purchaseId, line.item_id, line.quantity, costPrice, sellingPrice]
       );
 
       const [updateResult] = await connection.query(
@@ -145,7 +169,6 @@ async function createPurchase(req, res, next) {
         [line.quantity, line.item_id, line.quantity]
       );
       if (updateResult.affectedRows === 0) {
-        const item = lockedItems.get(line.item_id);
         throw makeHttpError(`Insufficient stock for ${item?.name || 'selected item'}`, 400);
       }
     }
@@ -153,11 +176,15 @@ async function createPurchase(req, res, next) {
     await connection.commit();
 
     const [createdRows] = await connection.query(
-      'SELECT id, order_id, purchase_date, created_at, updated_at FROM purchases WHERE id = ?',
+      'SELECT id, order_id, customer_name, purchase_date, created_at, updated_at FROM purchases WHERE id = ?',
       [purchaseId]
     );
     const items = await getPurchaseItems(connection, purchaseId);
-    res.status(201).json({ ...createdRows[0], items });
+    const totalSellingPrice = items.reduce(
+      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.selling_price) || 0),
+      0
+    );
+    res.status(201).json({ ...createdRows[0], items, total_selling_price: Math.round(totalSellingPrice * 100) / 100 });
   } catch (err) {
     try { await connection.rollback(); } catch (_) { /* ignore */ }
     next(err);
@@ -175,6 +202,7 @@ async function updatePurchase(req, res, next) {
     }
 
     const orderId = normalizeOrderId(req.body.order_id);
+    const customerName = String(req.body.customer_name || '').trim() || null;
     const purchaseDate = req.body.purchase_date;
 
     if (!purchaseDate || !isValidDateString(String(purchaseDate))) {
@@ -216,21 +244,19 @@ async function updatePurchase(req, res, next) {
     const itemRows = new Map();
     for (const itemId of allItemIds) {
       const [rows] = await connection.query(
-        'SELECT id, name, active, stock_available FROM items WHERE id = ? FOR UPDATE',
+        'SELECT id, name, active, stock_available, cost_price FROM items WHERE id = ? FOR UPDATE',
         [itemId]
       );
       if (rows.length === 0) throw makeHttpError(`Item not found (ID: ${itemId})`, 404);
       itemRows.set(itemId, rows[0]);
     }
 
-    // Adjust stock by the difference between old and new quantity.
     for (const itemId of allItemIds) {
       const oldQty = oldMap.get(itemId) || 0;
       const newQty = newMap.get(itemId) || 0;
       const diff = newQty - oldQty;
       const item = itemRows.get(itemId);
 
-      // Inactive items may stay in a historical order only if their quantity is not increased.
       if (!item.active && diff > 0) {
         throw makeHttpError(`Item is inactive and cannot be purchased: ${item.name}`, 400);
       }
@@ -258,25 +284,33 @@ async function updatePurchase(req, res, next) {
 
     await connection.query('DELETE FROM purchase_items WHERE purchase_id = ?', [purchaseId]);
     for (const line of newLines) {
+      const item = itemRows.get(line.item_id);
+      const costPrice = toMoney(item.cost_price ?? 0, 'Cost price');
+      const sellingPrice = toMoney(line.selling_price ?? 0, 'Selling price');
       await connection.query(
-        'INSERT INTO purchase_items (purchase_id, item_id, quantity) VALUES (?, ?, ?)',
-        [purchaseId, line.item_id, line.quantity]
+        `INSERT INTO purchase_items (purchase_id, item_id, quantity, cost_price, selling_price)
+         VALUES (?, ?, ?, ?, ?)`,
+        [purchaseId, line.item_id, line.quantity, costPrice, sellingPrice]
       );
     }
 
     await connection.query(
-      'UPDATE purchases SET order_id = ?, purchase_date = ? WHERE id = ?',
-      [orderId, purchaseDate, purchaseId]
+      'UPDATE purchases SET order_id = ?, customer_name = ?, purchase_date = ? WHERE id = ?',
+      [orderId, customerName, purchaseDate, purchaseId]
     );
 
     await connection.commit();
 
     const [updatedRows] = await connection.query(
-      'SELECT id, order_id, purchase_date, created_at, updated_at FROM purchases WHERE id = ?',
+      'SELECT id, order_id, customer_name, purchase_date, created_at, updated_at FROM purchases WHERE id = ?',
       [purchaseId]
     );
     const items = await getPurchaseItems(connection, purchaseId);
-    res.json({ ...updatedRows[0], items });
+    const totalSellingPrice = items.reduce(
+      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.selling_price) || 0),
+      0
+    );
+    res.json({ ...updatedRows[0], items, total_selling_price: Math.round(totalSellingPrice * 100) / 100 });
   } catch (err) {
     try { await connection.rollback(); } catch (_) { /* ignore */ }
     next(err);

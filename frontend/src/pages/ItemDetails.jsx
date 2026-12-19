@@ -105,10 +105,12 @@ export default function ItemDetails() {
         ) : item ? (
           <dl className="detail-grid">
             <div><dt>Item ID</dt><dd>{item.id}</dd></div>
+            <div><dt>Item Code</dt><dd>{item.item_code || '-'}</dd></div>
             <div><dt>Item Name</dt><dd>{item.name}</dd></div>
-            <div><dt>Item Type</dt><dd>{item.type_name || '—'}</dd></div>
+            <div><dt>Item Type</dt><dd>{item.type_name || '-'}</dd></div>
             <div><dt>Purchase Date</dt><dd>{fmtDate(item.purchase_date)}</dd></div>
             <div><dt>Current Stock</dt><dd>{stock}</dd></div>
+            <div><dt>Cost Price</dt><dd>{Number(item.cost_price || 0).toFixed(2)}</dd></div>
             <div>
               <dt>Availability</dt>
               <dd>

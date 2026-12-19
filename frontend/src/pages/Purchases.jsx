@@ -5,7 +5,7 @@ import Table from '../components/Table.jsx';
 import { getPurchases } from '../services/purchaseService.js';
 
 function fmtDate(value) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
   return date.toLocaleDateString();
@@ -29,7 +29,9 @@ export default function Purchases() {
 
   const columns = [
     { key: 'order_id', header: 'Order ID', render: (r) => r.order_id },
+    { key: 'customer_name', header: 'Customer Name', render: (r) => r.customer_name || '-' },
     { key: 'purchase_date', header: 'Purchase Date', render: (r) => fmtDate(r.purchase_date) },
+    { key: 'total_selling_price', header: 'Total Selling Price', render: (r) => Number(r.total_selling_price || 0).toFixed(2) },
     {
       key: 'actions',
       header: 'Actions',

@@ -13,10 +13,12 @@ function today() {
 }
 
 const initial = {
+  item_code: '',
   name: '',
   item_type_id: '',
   purchase_date: today(),
   stock_available: 0,
+  cost_price: '',
   active: '1',
 };
 
@@ -51,13 +53,20 @@ export default function AddItem() {
       return setError('Stock available cannot be negative and must be a whole number.');
     }
 
+    const costPrice = Number(form.cost_price);
+    if (!Number.isFinite(costPrice) || costPrice < 0) {
+      return setError('Cost price must be 0 or more.');
+    }
+
     setSaving(true);
     try {
       await createItem({
+        item_code: form.item_code.trim() || null,
         name: form.name.trim(),
         item_type_id: Number(form.item_type_id),
         purchase_date: form.purchase_date,
         stock_available: stock,
+        cost_price: costPrice,
         active: form.active === '1',
       });
       navigate('/items');
@@ -80,6 +89,11 @@ export default function AddItem() {
         <form className="form" onSubmit={handleSubmit}>
           <div className="form-grid">
             <label className="field">
+              <span>Item Code</span>
+              <input name="item_code" value={form.item_code} onChange={handleChange} placeholder="e.g. ITM-001" />
+            </label>
+
+            <label className="field">
               <span>Item Name *</span>
               <input name="name" value={form.name} onChange={handleChange} placeholder="e.g. Laptop" />
             </label>
@@ -99,14 +113,12 @@ export default function AddItem() {
 
             <label className="field">
               <span>Stock Available *</span>
-              <input
-                name="stock_available"
-                type="number"
-                min="0"
-                step="1"
-                value={form.stock_available}
-                onChange={handleChange}
-              />
+              <input name="stock_available" type="number" min="0" step="1" value={form.stock_available} onChange={handleChange} />
+            </label>
+
+            <label className="field">
+              <span>Cost Price *</span>
+              <input name="cost_price" type="number" min="0" step="0.01" value={form.cost_price} onChange={handleChange} placeholder="0.00" />
             </label>
 
             <label className="field">

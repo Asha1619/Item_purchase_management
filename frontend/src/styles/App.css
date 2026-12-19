@@ -402,14 +402,23 @@
   gap: 12px;
 }
 .line-item {
-  display: grid;
-  grid-template-columns: 2fr 140px 110px;
-  gap: 12px;
-  align-items: end;
   padding: 14px;
   background: #f8fafc;
   border: 1px solid #e6ebf2;
   border-radius: 8px;
+}
+.line-main {
+  display: grid;
+  grid-template-columns: 2fr 140px 160px 110px;
+  gap: 12px;
+  align-items: end;
+}
+.line-meta {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 .line-remove {
   justify-content: flex-end;

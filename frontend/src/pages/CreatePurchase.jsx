@@ -12,12 +12,13 @@ function today() {
   return `${y}-${m}-${d}`;
 }
 
-const emptyLine = () => ({ item_id: '', quantity: 1 });
+const emptyLine = () => ({ item_id: '', quantity: 1, selling_price: '' });
 
 export default function CreatePurchase() {
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [orderId, setOrderId] = useState('');
+  const [customerName, setCustomerName] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(today());
   const [lines, setLines] = useState([emptyLine()]);
   const [saving, setSaving] = useState(false);
@@ -40,12 +41,21 @@ export default function CreatePurchase() {
     return map;
   }, [items]);
 
+  const totalSellingPrice = useMemo(() => {
+    return lines.reduce((sum, line) => {
+      if (!line.item_id) return sum;
+      const qty = Number(line.quantity);
+      const price = Number(line.selling_price);
+      const lineTotal = (Number.isFinite(qty) ? qty : 0) * (Number.isFinite(price) ? price : 0);
+      return sum + lineTotal;
+    }, 0);
+  }, [lines]);
+
   const updateLine = (index, patch) => {
     setLines((prev) => prev.map((line, i) => (i === index ? { ...line, ...patch } : line)));
   };
 
   const addLine = () => setLines((prev) => [...prev, emptyLine()]);
-
   const removeLine = (index) => {
     setLines((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)));
   };
@@ -55,6 +65,7 @@ export default function CreatePurchase() {
     setError('');
 
     if (!orderId.trim()) return setError('Order ID is required.');
+    if (!customerName.trim()) return setError('Customer name is required.');
     if (!purchaseDate) return setError('Purchase date is required.');
 
     const selectedLines = lines.filter((line) => line.item_id);
@@ -69,12 +80,16 @@ export default function CreatePurchase() {
 
       const item = itemsById.get(String(line.item_id));
       const quantity = Number(line.quantity);
+      const sellingPrice = Number(line.selling_price);
       if (!item) return setError('Selected item was not found. Refresh and try again.');
       if (!(item.active === 1 || item.active === true)) {
         return setError(`Item is inactive and cannot be purchased: ${item.name}`);
       }
       if (!Number.isInteger(quantity) || quantity <= 0) {
         return setError(`Quantity must be greater than zero for ${item.name}.`);
+      }
+      if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
+        return setError(`Selling price must be 0 or more for ${item.name}.`);
       }
       if (quantity > Number(item.stock_available || 0)) {
         return setError(
@@ -87,10 +102,12 @@ export default function CreatePurchase() {
     try {
       const created = await createPurchase({
         order_id: orderId.trim(),
+        customer_name: customerName.trim(),
         purchase_date: purchaseDate,
         items: selectedLines.map((line) => ({
           item_id: Number(line.item_id),
           quantity: Number(line.quantity),
+          selling_price: Number(line.selling_price || 0),
         })),
       });
       navigate(`/purchases/${created.id}`);
@@ -116,11 +133,11 @@ export default function CreatePurchase() {
           <div className="form-grid">
             <label className="field">
               <span>Order ID *</span>
-              <input
-                value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
-                placeholder="e.g. PO-00001"
-              />
+              <input value={orderId} onChange={(e) => setOrderId(e.target.value)} placeholder="e.g. PO-00001" />
+            </label>
+            <label className="field">
+              <span>Customer Name *</span>
+              <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Customer name" />
             </label>
             <label className="field">
               <span>Purchase Date *</span>
@@ -144,57 +161,69 @@ export default function CreatePurchase() {
               const available = selected ? Number(selected.stock_available || 0) : null;
               const quantity = Number(line.quantity) || 0;
               const stockWarning = selected && quantity > available;
+              const rate = selected ? Number(selected.cost_price || 0) : null;
 
               return (
                 <div className="line-item" key={index}>
-                  <label className="field">
-                    <span>Item *</span>
-                    <select
-                      value={line.item_id}
-                      onChange={(e) => updateLine(index, { item_id: e.target.value })}
-                    >
-                      <option value="">Select active item</option>
-                      {activeItems.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name} ({item.type_name}) - Stock: {item.stock_available}
-                        </option>
-                      ))}
-                    </select>
-                    {selected && (
-                      <small className="muted">
-                        Available stock: {available} | Status: {selected.active ? 'Active' : 'Inactive'}
-                      </small>
-                    )}
-                  </label>
+                  <div className="line-main">
+                    <label className="field">
+                      <span>Item *</span>
+                      <select value={line.item_id} onChange={(e) => updateLine(index, { item_id: e.target.value })}>
+                        <option value="">Select item</option>
+                        {activeItems.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name}{item.item_code ? ` (${item.item_code})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                  <label className="field">
-                    <span>Quantity *</span>
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={line.quantity}
-                      onChange={(e) => updateLine(index, { quantity: e.target.value })}
-                    />
-                    {stockWarning && (
-                      <small className="field-error">Insufficient stock (available: {available})</small>
-                    )}
-                  </label>
+                    <label className="field">
+                      <span>Quantity *</span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={line.quantity}
+                        onChange={(e) => updateLine(index, { quantity: e.target.value })}
+                      />
+                    </label>
 
-                  <div className="field line-remove">
-                    <span>&nbsp;</span>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={() => removeLine(index)}
-                      disabled={lines.length === 1}
-                    >
-                      Remove
-                    </button>
+                    <label className="field">
+                      <span>Selling Price (per unit) *</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={line.selling_price}
+                        onChange={(e) => updateLine(index, { selling_price: e.target.value })}
+                        placeholder="0.00"
+                      />
+                    </label>
+
+                    <div className="field line-remove">
+                      <span>&nbsp;</span>
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => removeLine(index)} disabled={lines.length === 1}>
+                        Remove
+                      </button>
+                    </div>
                   </div>
+
+                  {selected && (
+                    <div className="line-meta muted">
+                      <span>Rate: {rate.toFixed(2)}</span>
+                      <span>Stock: {available}</span>
+                      <span>Line Total: {((Number.isFinite(quantity) ? quantity : 0) * (Number.isFinite(Number(line.selling_price)) ? Number(line.selling_price) : 0)).toFixed(2)}</span>
+                      {stockWarning && <span className="field-error">Insufficient stock (available: {available})</span>}
+                    </div>
+                  )}
                 </div>
               );
             })}
+          </div>
+
+          <div className="form-actions" style={{ justifyContent: 'space-between' }}>
+            <div className="muted"><strong>Total Selling Price:</strong> {totalSellingPrice.toFixed(2)}</div>
           </div>
         </div>
 

@@ -5,10 +5,12 @@ import { getItem, updateItem } from '../services/itemService.js';
 import { getItemTypes } from '../services/itemTypeService.js';
 
 const initial = {
+  item_code: '',
   name: '',
   item_type_id: '',
   purchase_date: '',
   stock_available: 0,
+  cost_price: '',
   active: '1',
 };
 
@@ -39,10 +41,12 @@ export default function EditItem() {
         if (!mounted) return;
         setTypes(Array.isArray(typeData) ? typeData : []);
         setForm({
+          item_code: item.item_code || '',
           name: item.name || '',
           item_type_id: item.item_type_id ?? '',
           purchase_date: toDateInput(item.purchase_date),
           stock_available: item.stock_available ?? 0,
+          cost_price: item.cost_price ?? 0,
           active: String(item.active ?? 1),
         });
       } catch (err) {
@@ -73,13 +77,20 @@ export default function EditItem() {
       return setError('Stock available cannot be negative and must be a whole number.');
     }
 
+    const costPrice = Number(form.cost_price);
+    if (!Number.isFinite(costPrice) || costPrice < 0) {
+      return setError('Cost price must be 0 or more.');
+    }
+
     setSaving(true);
     try {
       await updateItem(id, {
+        item_code: form.item_code.trim() || null,
         name: form.name.trim(),
         item_type_id: Number(form.item_type_id),
         purchase_date: form.purchase_date,
         stock_available: stock,
+        cost_price: costPrice,
         active: form.active === '1',
       });
       navigate(`/items/${id}`);
@@ -105,6 +116,11 @@ export default function EditItem() {
           <form className="form" onSubmit={handleSubmit}>
             <div className="form-grid">
               <label className="field">
+                <span>Item Code</span>
+                <input name="item_code" value={form.item_code} onChange={handleChange} placeholder="e.g. ITM-001" />
+              </label>
+
+              <label className="field">
                 <span>Item Name *</span>
                 <input name="name" value={form.name} onChange={handleChange} />
               </label>
@@ -124,14 +140,12 @@ export default function EditItem() {
 
               <label className="field">
                 <span>Stock Available *</span>
-                <input
-                  name="stock_available"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={form.stock_available}
-                  onChange={handleChange}
-                />
+                <input name="stock_available" type="number" min="0" step="1" value={form.stock_available} onChange={handleChange} />
+              </label>
+
+              <label className="field">
+                <span>Cost Price *</span>
+                <input name="cost_price" type="number" min="0" step="0.01" value={form.cost_price} onChange={handleChange} />
               </label>
 
               <label className="field">
