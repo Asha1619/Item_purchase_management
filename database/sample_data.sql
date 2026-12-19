@@ -1,11 +1,12 @@
 USE item_purchase_db;
 
-INSERT INTO item_types (name, description) VALUES
-('Electronics', 'Electronic items and accessories'),
-('Stationery', 'Office and school stationery'),
-('Groceries', 'Daily grocery items');
+INSERT INTO item_types (type_name) VALUES
+('Electronics'),
+('Furniture'),
+('Stationery');
 
-INSERT INTO items (name, sku, item_type_id, unit, price, description, stock_quantity) VALUES
-('USB Keyboard', 'ELEC-001', 1, 'pcs', 850.00, 'Wired USB keyboard', 10),
-('A4 Notebook', 'STAT-001', 2, 'pcs', 60.00, '200 pages notebook', 50),
-('Ball Pen', 'STAT-002', 2, 'pcs', 10.00, 'Blue ball pen', 100);
+INSERT INTO items (name, item_type_id, purchase_date, stock_available, active) VALUES
+('Laptop', 1, '2026-12-01', 10, 1),
+('Mouse', 1, '2026-12-01', 20, 1),
+('Keyboard', 1, '2026-12-01', 15, 1),
+('Chair', 2, '2026-12-01', 15, 1);

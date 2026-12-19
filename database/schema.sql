@@ -1,4 +1,5 @@
--- Create database and tables for Item Purchase Management
+-- Item & Purchase Management System
+-- MySQL schema for a fresh installation.
 
 CREATE DATABASE IF NOT EXISTS item_purchase_db;
 USE item_purchase_db;
@@ -6,46 +7,43 @@ USE item_purchase_db;
 -- Item Types
 CREATE TABLE IF NOT EXISTS item_types (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL UNIQUE,
-  description VARCHAR(255) NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  type_name VARCHAR(100) NOT NULL UNIQUE
 );
 
--- Items
+-- Item Master
 CREATE TABLE IF NOT EXISTS items (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(150) NOT NULL,
-  sku VARCHAR(100) NULL,
   item_type_id INT NOT NULL,
-  unit VARCHAR(50) NULL,
-  price DECIMAL(10, 2) NULL,
-  description TEXT NULL,
-  stock_quantity INT NOT NULL DEFAULT 0,
+  purchase_date DATE NOT NULL,
+  stock_available INT NOT NULL DEFAULT 0,
+  active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT chk_items_stock_non_negative CHECK (stock_available >= 0),
   CONSTRAINT fk_items_item_type
     FOREIGN KEY (item_type_id) REFERENCES item_types(id)
     ON UPDATE CASCADE
     ON DELETE RESTRICT
 );
 
--- Purchases (header)
+-- Purchase / Order header
 CREATE TABLE IF NOT EXISTS purchases (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  supplier_name VARCHAR(150) NOT NULL,
+  order_id VARCHAR(30) NOT NULL UNIQUE,
   purchase_date DATE NOT NULL,
-  notes TEXT NULL,
-  total_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- Purchase Items (lines)
+-- Items belonging to a Purchase
 CREATE TABLE IF NOT EXISTS purchase_items (
   id INT AUTO_INCREMENT PRIMARY KEY,
   purchase_id INT NOT NULL,
   item_id INT NOT NULL,
   quantity INT NOT NULL,
-  unit_price DECIMAL(10, 2) NOT NULL,
-  line_total DECIMAL(12, 2) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT chk_purchase_items_qty_positive CHECK (quantity > 0),
   CONSTRAINT fk_purchase_items_purchase
     FOREIGN KEY (purchase_id) REFERENCES purchases(id)
     ON UPDATE CASCADE
@@ -55,3 +53,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     ON UPDATE CASCADE
     ON DELETE RESTRICT
 );
+
+CREATE INDEX idx_items_item_type_id ON items(item_type_id);
+CREATE INDEX idx_purchase_items_purchase_id ON purchase_items(purchase_id);
+CREATE INDEX idx_purchase_items_item_id ON purchase_items(item_id);

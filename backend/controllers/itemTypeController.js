@@ -3,7 +3,7 @@ const pool = require('../config/db');
 async function getAllItemTypes(req, res, next) {
   try {
     const [rows] = await pool.query(
-      'SELECT id, name, description, created_at FROM item_types ORDER BY id DESC'
+      'SELECT id, type_name FROM item_types ORDER BY id DESC'
     );
     res.json(rows);
   } catch (err) {
@@ -14,7 +14,7 @@ async function getAllItemTypes(req, res, next) {
 async function getItemTypeById(req, res, next) {
   try {
     const [rows] = await pool.query(
-      'SELECT id, name, description, created_at FROM item_types WHERE id = ?',
+      'SELECT id, type_name FROM item_types WHERE id = ?',
       [req.params.id]
     );
     if (rows.length === 0) return res.status(404).json({ message: 'Item type not found' });
@@ -26,17 +26,17 @@ async function getItemTypeById(req, res, next) {
 
 async function createItemType(req, res, next) {
   try {
-    const { name, description } = req.body;
-    if (!name || !name.trim()) {
-      return res.status(400).json({ message: 'Name is required' });
-    }
+    const typeName = String(req.body.type_name || '').trim();
+    if (!typeName) return res.status(400).json({ message: 'Item type name is required' });
 
     const [result] = await pool.query(
-      'INSERT INTO item_types (name, description) VALUES (?, ?)',
-      [name.trim(), description || null]
+      'INSERT INTO item_types (type_name) VALUES (?)',
+      [typeName]
     );
-
-    const [rows] = await pool.query('SELECT * FROM item_types WHERE id = ?', [result.insertId]);
+    const [rows] = await pool.query(
+      'SELECT id, type_name FROM item_types WHERE id = ?',
+      [result.insertId]
+    );
     res.status(201).json(rows[0]);
   } catch (err) {
     next(err);
@@ -45,19 +45,19 @@ async function createItemType(req, res, next) {
 
 async function updateItemType(req, res, next) {
   try {
-    const { name, description } = req.body;
-    if (!name || !name.trim()) {
-      return res.status(400).json({ message: 'Name is required' });
-    }
+    const typeName = String(req.body.type_name || '').trim();
+    if (!typeName) return res.status(400).json({ message: 'Item type name is required' });
 
     const [result] = await pool.query(
-      'UPDATE item_types SET name = ?, description = ? WHERE id = ?',
-      [name.trim(), description || null, req.params.id]
+      'UPDATE item_types SET type_name = ? WHERE id = ?',
+      [typeName, req.params.id]
     );
-
     if (result.affectedRows === 0) return res.status(404).json({ message: 'Item type not found' });
 
-    const [rows] = await pool.query('SELECT * FROM item_types WHERE id = ?', [req.params.id]);
+    const [rows] = await pool.query(
+      'SELECT id, type_name FROM item_types WHERE id = ?',
+      [req.params.id]
+    );
     res.json(rows[0]);
   } catch (err) {
     next(err);

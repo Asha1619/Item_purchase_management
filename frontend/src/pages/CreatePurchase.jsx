@@ -5,17 +5,20 @@ import { getItems } from '../services/itemService.js';
 import { createPurchase } from '../services/purchaseService.js';
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
-const emptyLine = () => ({ item_id: '', quantity: 1, unit_price: '' });
+const emptyLine = () => ({ item_id: '', quantity: 1 });
 
 export default function CreatePurchase() {
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
-  const [supplierName, setSupplierName] = useState('');
+  const [orderId, setOrderId] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(today());
-  const [notes, setNotes] = useState('');
   const [lines, setLines] = useState([emptyLine()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -23,14 +26,17 @@ export default function CreatePurchase() {
   useEffect(() => {
     getItems()
       .then((data) => setItems(Array.isArray(data) ? data : []))
-      .catch((err) => {
-        setError(err.response?.data?.message || err.message || 'Failed to load items. Is the backend running?');
-      });
+      .catch((err) => setError(err.response?.data?.message || err.message || 'Failed to load items.'));
   }, []);
+
+  const activeItems = useMemo(
+    () => items.filter((i) => i.active === 1 || i.active === true),
+    [items]
+  );
 
   const itemsById = useMemo(() => {
     const map = new Map();
-    items.forEach((i) => map.set(String(i.id), i));
+    items.forEach((item) => map.set(String(item.id), item));
     return map;
   }, [items]);
 
@@ -38,49 +44,56 @@ export default function CreatePurchase() {
     setLines((prev) => prev.map((line, i) => (i === index ? { ...line, ...patch } : line)));
   };
 
-  const handleItemChange = (index, itemId) => {
-    const item = itemsById.get(String(itemId));
-    updateLine(index, {
-      item_id: itemId,
-      unit_price: item && item.price != null ? String(item.price) : lines[index].unit_price,
-    });
-  };
-
   const addLine = () => setLines((prev) => [...prev, emptyLine()]);
-  const removeLine = (index) => setLines((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)));
 
-  const total = lines.reduce((sum, line) => {
-    const qty = Number(line.quantity) || 0;
-    const price = Number(line.unit_price) || 0;
-    return sum + qty * price;
-  }, 0);
+  const removeLine = (index) => {
+    setLines((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!supplierName.trim()) return setError('Supplier name is required.');
+
+    if (!orderId.trim()) return setError('Order ID is required.');
     if (!purchaseDate) return setError('Purchase date is required.');
-    const cleanLines = lines
-      .filter((l) => l.item_id)
-      .map((l) => ({
-        item_id: Number(l.item_id),
-        quantity: Number(l.quantity),
-        unit_price: Number(l.unit_price),
-      }));
-    if (cleanLines.length === 0) return setError('Add at least one item.');
-    if (cleanLines.some((l) => !l.quantity || l.quantity <= 0)) return setError('Quantity must be greater than 0.');
-    if (cleanLines.some((l) => l.unit_price < 0 || Number.isNaN(l.unit_price))) return setError('Unit price must be 0 or more.');
+
+    const selectedLines = lines.filter((line) => line.item_id);
+    if (selectedLines.length === 0) return setError('Purchase must contain at least one item.');
+
+    const seen = new Set();
+    for (const line of selectedLines) {
+      if (seen.has(String(line.item_id))) {
+        return setError('Duplicate item in the same order is not allowed.');
+      }
+      seen.add(String(line.item_id));
+
+      const item = itemsById.get(String(line.item_id));
+      const quantity = Number(line.quantity);
+      if (!item) return setError('Selected item was not found. Refresh and try again.');
+      if (!(item.active === 1 || item.active === true)) {
+        return setError(`Item is inactive and cannot be purchased: ${item.name}`);
+      }
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        return setError(`Quantity must be greater than zero for ${item.name}.`);
+      }
+      if (quantity > Number(item.stock_available || 0)) {
+        return setError(
+          `Insufficient stock for ${item.name}. Available: ${item.stock_available}, requested: ${quantity}.`
+        );
+      }
+    }
 
     setSaving(true);
     try {
-      const payload = {
-        supplier_name: supplierName.trim(),
+      const created = await createPurchase({
+        order_id: orderId.trim(),
         purchase_date: purchaseDate,
-        notes: notes.trim() || null,
-        items: cleanLines,
-      };
-      await createPurchase(payload);
-      navigate('/purchases');
+        items: selectedLines.map((line) => ({
+          item_id: Number(line.item_id),
+          quantity: Number(line.quantity),
+        })),
+      });
+      navigate(`/purchases/${created.id}`);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to create purchase.');
     } finally {
@@ -90,75 +103,105 @@ export default function CreatePurchase() {
 
   return (
     <div className="page">
-      <PageHeader title="Create Purchase" subtitle="Record a new purchase and update stock." action={<Link className="btn" to="/purchases">Back to Purchases</Link>} />
+      <PageHeader
+        title="Create Purchase / Order"
+        subtitle="Create one order with multiple items. Stock is validated and deducted after save."
+        action={<Link className="btn" to="/purchases">Back to Purchases</Link>}
+      />
       {error && <div className="alert alert-error">{error}</div>}
 
       <form className="form" onSubmit={handleSubmit}>
         <div className="panel">
-          <h2 className="panel-title">Purchase Details</h2>
+          <h2 className="panel-title">Purchase Information</h2>
           <div className="form-grid">
             <label className="field">
-              <span>Supplier Name *</span>
-              <input value={supplierName} onChange={(e) => setSupplierName(e.target.value)} placeholder="Supplier name" />
+              <span>Order ID *</span>
+              <input
+                value={orderId}
+                onChange={(e) => setOrderId(e.target.value)}
+                placeholder="e.g. PO-00001"
+              />
             </label>
             <label className="field">
               <span>Purchase Date *</span>
               <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} />
             </label>
-            <label className="field field-full">
-              <span>Notes</span>
-              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows="2" placeholder="Optional notes" />
-            </label>
           </div>
+          <p className="muted small-note">
+            Only <strong>Active</strong> items can be selected. Quantity must not exceed available stock.
+          </p>
         </div>
 
         <div className="panel">
           <div className="panel-header">
-            <h2 className="panel-title">Items</h2>
-            <button type="button" className="btn btn-sm" onClick={addLine}>+ Add line</button>
+            <h2 className="panel-title">Order Items</h2>
+            <button type="button" className="btn btn-sm" onClick={addLine}>+ Add Item</button>
           </div>
+
           <div className="line-items">
             {lines.map((line, index) => {
-              const lineTotal = (Number(line.quantity) || 0) * (Number(line.unit_price) || 0);
+              const selected = itemsById.get(String(line.item_id));
+              const available = selected ? Number(selected.stock_available || 0) : null;
+              const quantity = Number(line.quantity) || 0;
+              const stockWarning = selected && quantity > available;
+
               return (
                 <div className="line-item" key={index}>
                   <label className="field">
                     <span>Item *</span>
-                    <select value={line.item_id} onChange={(e) => handleItemChange(index, e.target.value)}>
-                      <option value="">Select item</option>
-                      {items.map((item) => (
-                        <option key={item.id} value={item.id}>{item.name}{item.sku ? ` (${item.sku})` : ''}</option>
+                    <select
+                      value={line.item_id}
+                      onChange={(e) => updateLine(index, { item_id: e.target.value })}
+                    >
+                      <option value="">Select active item</option>
+                      {activeItems.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} ({item.type_name}) - Stock: {item.stock_available}
+                        </option>
                       ))}
                     </select>
+                    {selected && (
+                      <small className="muted">
+                        Available stock: {available} | Status: {selected.active ? 'Active' : 'Inactive'}
+                      </small>
+                    )}
                   </label>
+
                   <label className="field">
                     <span>Quantity *</span>
-                    <input type="number" min="1" step="1" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} />
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={line.quantity}
+                      onChange={(e) => updateLine(index, { quantity: e.target.value })}
+                    />
+                    {stockWarning && (
+                      <small className="field-error">Insufficient stock (available: {available})</small>
+                    )}
                   </label>
-                  <label className="field">
-                    <span>Unit Price *</span>
-                    <input type="number" min="0" step="0.01" value={line.unit_price} onChange={(e) => updateLine(index, { unit_price: e.target.value })} />
-                  </label>
-                  <div className="field">
-                    <span>Line Total</span>
-                    <div className="line-total">{lineTotal.toFixed(2)}</div>
-                  </div>
+
                   <div className="field line-remove">
                     <span>&nbsp;</span>
-                    <button type="button" className="btn btn-sm btn-danger" onClick={() => removeLine(index)} disabled={lines.length === 1}>Remove</button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      onClick={() => removeLine(index)}
+                      disabled={lines.length === 1}
+                    >
+                      Remove
+                    </button>
                   </div>
                 </div>
               );
             })}
           </div>
-          <div className="total-row">
-            <span>Total</span>
-            <strong>{total.toFixed(2)}</strong>
-          </div>
         </div>
 
         <div className="form-actions">
-          <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Create Purchase'}</button>
+          <button className="btn btn-primary" type="submit" disabled={saving}>
+            {saving ? 'Saving...' : 'Save Purchase'}
+          </button>
           <Link className="btn" to="/purchases">Cancel</Link>
         </div>
       </form>

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader.jsx';
 import Table from '../components/Table.jsx';
-import { getStockSummary } from '../services/purchaseService.js';
 import { getItems } from '../services/itemService.js';
 
 export default function Stock() {
@@ -12,25 +11,12 @@ export default function Stock() {
 
   useEffect(() => {
     let mounted = true;
-    async function load() {
-      try {
-        // Prefer a dedicated stock endpoint; fall back to items list if backend doesn't have it yet.
-        let data;
-        try {
-          data = await getStockSummary();
-        } catch {
-          data = await getItems();
-        }
-        if (!mounted) return;
-        const list = Array.isArray(data) ? data : (data?.items || []);
-        setRows(list);
-      } catch (err) {
+    getItems()
+      .then((data) => { if (mounted) setRows(Array.isArray(data) ? data : []); })
+      .catch((err) => {
         if (mounted) setError(err.response?.data?.message || err.message || 'Failed to load stock.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    }
-    load();
+      })
+      .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, []);
 
@@ -38,30 +24,65 @@ export default function Stock() {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((r) =>
-      String(r.name || r.item_name || '').toLowerCase().includes(q) ||
-      String(r.sku || '').toLowerCase().includes(q)
+      String(r.name || '').toLowerCase().includes(q) ||
+      String(r.type_name || '').toLowerCase().includes(q)
     );
   }, [rows, query]);
 
   const columns = [
-    { key: 'name', header: 'Item', render: (r) => r.name || r.item_name || '—' },
-    { key: 'sku', header: 'SKU', render: (r) => r.sku || '—' },
-    { key: 'type_name', header: 'Type', render: (r) => r.type_name || r.item_type_name || '—' },
-    { key: 'stock_quantity', header: 'In Stock', render: (r) => r.stock_quantity ?? r.quantity ?? r.available_quantity ?? 0 },
-    { key: 'unit', header: 'Unit', render: (r) => r.unit || '—' },
+    { key: 'id', header: 'Item ID' },
+    { key: 'name', header: 'Item', render: (r) => r.name || '—' },
+    { key: 'type_name', header: 'Type', render: (r) => r.type_name || '—' },
+    { key: 'stock_available', header: 'Current Stock', render: (r) => r.stock_available ?? 0 },
+    {
+      key: 'availability',
+      header: 'Availability',
+      render: (r) => {
+        const label = r.availability || (Number(r.stock_available) > 0 ? 'In Stock' : 'Out of Stock');
+        return (
+          <span className={label === 'Out of Stock' ? 'badge badge-danger' : 'badge badge-ok'}>
+            {label}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'active',
+      header: 'Status',
+      render: (r) => {
+        const isActive = r.active === 1 || r.active === true;
+        return (
+          <span className={isActive ? 'badge badge-ok' : 'badge badge-muted'}>
+            {isActive ? 'Active' : 'Inactive'}
+          </span>
+        );
+      },
+    },
   ];
 
   return (
     <div className="page">
-      <PageHeader title="Stock" subtitle="Current stock levels by item." />
+      <PageHeader
+        title="Stock / Availability"
+        subtitle="Current stock levels by item (In Stock / Out of Stock)."
+      />
       {error && <div className="alert alert-error">{error}</div>}
       <div className="panel">
         <div className="filters">
-          <input className="input" placeholder="Search item..." value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input
+            className="input"
+            placeholder="Search item or type..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
       </div>
       <div className="panel">
-        {loading ? <p className="muted">Loading...</p> : <Table columns={columns} rows={filtered} rowKey="id" emptyMessage="No stock data." />}
+        {loading ? (
+          <p className="muted">Loading...</p>
+        ) : (
+          <Table columns={columns} rows={filtered} rowKey="id" emptyMessage="No stock data." />
+        )}
       </div>
     </div>
   );

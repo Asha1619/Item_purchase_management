@@ -4,7 +4,23 @@ import PageHeader from '../components/PageHeader.jsx';
 import { getItem, updateItem } from '../services/itemService.js';
 import { getItemTypes } from '../services/itemTypeService.js';
 
-const initial = { name: '', sku: '', item_type_id: '', unit: '', price: '', stock_quantity: 0, description: '' };
+const initial = {
+  name: '',
+  item_type_id: '',
+  purchase_date: '',
+  stock_available: 0,
+  active: '1',
+};
+
+function toDateInput(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export default function EditItem() {
   const { id } = useParams();
@@ -24,15 +40,13 @@ export default function EditItem() {
         setTypes(Array.isArray(typeData) ? typeData : []);
         setForm({
           name: item.name || '',
-          sku: item.sku || '',
           item_type_id: item.item_type_id ?? '',
-          unit: item.unit || '',
-          price: item.price ?? '',
-          stock_quantity: item.stock_quantity ?? 0,
-          description: item.description || '',
+          purchase_date: toDateInput(item.purchase_date),
+          stock_available: item.stock_available ?? 0,
+          active: String(item.active ?? 1),
         });
       } catch (err) {
-        if (mounted) setError(err.response?.data?.message || err.message || 'Failed to load item data. Is the backend running?');
+        if (mounted) setError(err.response?.data?.message || err.message || 'Failed to load item.');
       } finally {
         if (mounted) setLoading(false);
       }
@@ -43,27 +57,31 @@ export default function EditItem() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm((p) => ({ ...p, [name]: value }));
+    setForm((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) return setError('Name is required.');
-    if (!form.item_type_id) return setError('Item type is required.');
-    const qty = Number(form.stock_quantity);
-    if (Number.isNaN(qty) || qty < 0 || !Number.isInteger(qty)) {
-      return setError('Stock quantity must be a whole number (0 or more).');
-    }
-    setSaving(true);
     setError('');
+
+    if (!form.name.trim()) return setError('Item name is required.');
+    if (!form.item_type_id) return setError('Item type is required.');
+    if (!form.purchase_date) return setError('Purchase date is required.');
+
+    const stock = Number(form.stock_available);
+    if (!Number.isInteger(stock) || stock < 0) {
+      return setError('Stock available cannot be negative and must be a whole number.');
+    }
+
+    setSaving(true);
     try {
-      const payload = {
-        ...form,
-        price: form.price === '' ? null : Number(form.price),
+      await updateItem(id, {
+        name: form.name.trim(),
         item_type_id: Number(form.item_type_id),
-        stock_quantity: qty,
-      };
-      await updateItem(id, payload);
+        purchase_date: form.purchase_date,
+        stock_available: stock,
+        active: form.active === '1',
+      });
       navigate(`/items/${id}`);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to update item.');
@@ -74,7 +92,11 @@ export default function EditItem() {
 
   return (
     <div className="page">
-      <PageHeader title="Edit Item" subtitle={`Update details for item #${id}.`} action={<Link className="btn" to="/items">Back to Items</Link>} />
+      <PageHeader
+        title="Edit Item"
+        subtitle={`Update details for item #${id}.`}
+        action={<Link className="btn" to="/items">Back to Items</Link>}
+      />
       {error && <div className="alert alert-error">{error}</div>}
       <div className="panel">
         {loading ? (
@@ -83,41 +105,48 @@ export default function EditItem() {
           <form className="form" onSubmit={handleSubmit}>
             <div className="form-grid">
               <label className="field">
-                <span>Name *</span>
+                <span>Item Name *</span>
                 <input name="name" value={form.name} onChange={handleChange} />
               </label>
-              <label className="field">
-                <span>SKU</span>
-                <input name="sku" value={form.sku} onChange={handleChange} />
-              </label>
+
               <label className="field">
                 <span>Item Type *</span>
                 <select name="item_type_id" value={form.item_type_id} onChange={handleChange}>
                   <option value="">Select type</option>
-                  {types.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
+                  {types.map((t) => <option key={t.id} value={t.id}>{t.type_name}</option>)}
                 </select>
               </label>
+
               <label className="field">
-                <span>Unit</span>
-                <input name="unit" value={form.unit} onChange={handleChange} />
+                <span>Purchase Date *</span>
+                <input name="purchase_date" type="date" value={form.purchase_date} onChange={handleChange} />
               </label>
+
               <label className="field">
-                <span>Price</span>
-                <input name="price" type="number" min="0" step="0.01" value={form.price} onChange={handleChange} />
+                <span>Stock Available *</span>
+                <input
+                  name="stock_available"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={form.stock_available}
+                  onChange={handleChange}
+                />
               </label>
+
               <label className="field">
-                <span>Stock Quantity (In-hand)</span>
-                <input name="stock_quantity" type="number" min="0" step="1" value={form.stock_quantity} onChange={handleChange} />
-              </label>
-              <label className="field field-full">
-                <span>Description</span>
-                <textarea name="description" value={form.description} onChange={handleChange} rows="3" />
+                <span>Active / Inactive *</span>
+                <select name="active" value={form.active} onChange={handleChange}>
+                  <option value="1">Active</option>
+                  <option value="0">Inactive</option>
+                </select>
               </label>
             </div>
+
             <div className="form-actions">
-              <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Update Item'}</button>
+              <button className="btn btn-primary" type="submit" disabled={saving}>
+                {saving ? 'Saving...' : 'Update Item'}
+              </button>
               <Link className="btn" to={`/items/${id}`}>Cancel</Link>
             </div>
           </form>

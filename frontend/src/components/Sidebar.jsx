@@ -1,12 +1,11 @@
 import { NavLink } from 'react-router-dom';
 
 const links = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/item-types', label: 'Item Types' },
+  { to: '/item-types', label: 'Item Types', end: true },
   { to: '/items', label: 'Items' },
-  { to: '/purchases', label: 'Purchases' },
   { to: '/purchases/create', label: 'Create Purchase' },
-  { to: '/stock', label: 'Stock' },
+  { to: '/purchases', label: 'Purchases' },
+  { to: '/stock', label: 'Stock / Availability' },
 ];
 
 export default function Sidebar() {

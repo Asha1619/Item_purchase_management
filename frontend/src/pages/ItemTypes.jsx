@@ -3,7 +3,7 @@ import PageHeader from '../components/PageHeader.jsx';
 import Table from '../components/Table.jsx';
 import { createItemType, deleteItemType, getItemTypes, updateItemType } from '../services/itemTypeService.js';
 
-const emptyForm = { name: '', description: '' };
+const emptyForm = { type_name: '' };
 
 export default function ItemTypes() {
   const [types, setTypes] = useState([]);
@@ -27,30 +27,24 @@ export default function ItemTypes() {
     }
   };
 
-  useEffect(() => {
-    load();
-  }, []);
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-  };
+  useEffect(() => { load(); }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) {
-      setError('Name is required.');
+    if (!form.type_name.trim()) {
+      setError('Item type name is required.');
       return;
     }
     setSaving(true);
     setError('');
     setMessage('');
     try {
+      const payload = { type_name: form.type_name.trim() };
       if (editingId) {
-        await updateItemType(editingId, form);
+        await updateItemType(editingId, payload);
         setMessage('Item type updated.');
       } else {
-        await createItemType(form);
+        await createItemType(payload);
         setMessage('Item type created.');
       }
       setForm(emptyForm);
@@ -65,7 +59,7 @@ export default function ItemTypes() {
 
   const handleEdit = (row) => {
     setEditingId(row.id);
-    setForm({ name: row.name || '', description: row.description || '' });
+    setForm({ type_name: row.type_name || '' });
     setMessage('');
     setError('');
   };
@@ -89,8 +83,8 @@ export default function ItemTypes() {
   };
 
   const columns = [
-    { key: 'name', header: 'Name' },
-    { key: 'description', header: 'Description', render: (r) => r.description || '—' },
+    { key: 'id', header: 'ID' },
+    { key: 'type_name', header: 'Type Name', render: (r) => r.type_name },
     {
       key: 'actions',
       header: 'Actions',
@@ -105,7 +99,7 @@ export default function ItemTypes() {
 
   return (
     <div className="page">
-      <PageHeader title="Item Types" subtitle="Create and manage categories for your items." />
+      <PageHeader title="Item Types" subtitle="Create and manage item type categories (Electronics, Furniture, etc.)." />
       {error && <div className="alert alert-error">{error}</div>}
       {message && <div className="alert alert-success">{message}</div>}
 
@@ -114,21 +108,20 @@ export default function ItemTypes() {
         <form className="form" onSubmit={handleSubmit}>
           <div className="form-row">
             <label className="field">
-              <span>Name *</span>
-              <input name="name" value={form.name} onChange={handleChange} placeholder="e.g. Electronics" />
-            </label>
-            <label className="field">
-              <span>Description</span>
-              <input name="description" value={form.description} onChange={handleChange} placeholder="Optional description" />
+              <span>Type Name *</span>
+              <input
+                name="type_name"
+                value={form.type_name}
+                onChange={(e) => setForm({ type_name: e.target.value })}
+                placeholder="e.g. Electronics"
+              />
             </label>
           </div>
           <div className="form-actions">
             <button className="btn btn-primary" type="submit" disabled={saving}>
               {saving ? 'Saving...' : editingId ? 'Update Type' : 'Add Type'}
             </button>
-            {editingId && (
-              <button type="button" className="btn" onClick={handleCancel}>Cancel</button>
-            )}
+            {editingId && <button type="button" className="btn" onClick={handleCancel}>Cancel</button>}
           </div>
         </form>
       </div>

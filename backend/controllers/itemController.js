@@ -1,15 +1,47 @@
 const pool = require('../config/db');
 
+function isValidDateString(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(value).getTime());
+}
+
+function toBool(value, fallback = true) {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value === 'boolean') return value;
+  if (value === 1 || value === '1' || value === 'true') return true;
+  if (value === 0 || value === '0' || value === 'false') return false;
+  return fallback;
+}
+
+function normalizeItem(row) {
+  if (!row) return row;
+  const stock = Number(row.stock_available || 0);
+  const active = row.active === 0 || row.active === false ? 0 : 1;
+  return {
+    id: row.id,
+    name: row.name,
+    item_type_id: row.item_type_id,
+    type_name: row.type_name,
+    purchase_date: row.purchase_date,
+    stock_available: stock,
+    active,
+    status: active ? 'Active' : 'Inactive',
+    availability: stock > 0 ? 'In Stock' : 'Out of Stock',
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+const ITEM_SELECT = `
+  SELECT i.id, i.name, i.item_type_id, i.purchase_date, i.stock_available, i.active,
+         i.created_at, i.updated_at, t.type_name
+  FROM items i
+  JOIN item_types t ON i.item_type_id = t.id
+`;
+
 async function getAllItems(req, res, next) {
   try {
-    const { item_type_id, search } = req.query;
-    let sql = `
-      SELECT i.id, i.name, i.sku, i.item_type_id, i.unit, i.price, i.description, i.stock_quantity, i.created_at,
-             t.name AS type_name
-      FROM items i
-      LEFT JOIN item_types t ON i.item_type_id = t.id
-      WHERE 1=1
-    `;
+    const { item_type_id, search, active } = req.query;
+    let sql = `${ITEM_SELECT} WHERE 1 = 1`;
     const params = [];
 
     if (item_type_id) {
@@ -17,14 +49,18 @@ async function getAllItems(req, res, next) {
       params.push(item_type_id);
     }
     if (search) {
-      sql += ' AND (i.name LIKE ? OR i.sku LIKE ?)';
-      params.push(`%${search}%`, `%${search}%`);
+      sql += ' AND i.name LIKE ?';
+      params.push(`%${search}%`);
+    }
+    if (active === 'true' || active === '1') {
+      sql += ' AND i.active = 1';
+    } else if (active === 'false' || active === '0') {
+      sql += ' AND i.active = 0';
     }
 
     sql += ' ORDER BY i.id DESC';
-
     const [rows] = await pool.query(sql, params);
-    res.json(rows);
+    res.json(rows.map(normalizeItem));
   } catch (err) {
     next(err);
   }
@@ -32,15 +68,9 @@ async function getAllItems(req, res, next) {
 
 async function getItemById(req, res, next) {
   try {
-    const [rows] = await pool.query(
-      `SELECT i.*, t.name AS type_name
-       FROM items i
-       LEFT JOIN item_types t ON i.item_type_id = t.id
-       WHERE i.id = ?`,
-      [req.params.id]
-    );
+    const [rows] = await pool.query(`${ITEM_SELECT} WHERE i.id = ?`, [req.params.id]);
     if (rows.length === 0) return res.status(404).json({ message: 'Item not found' });
-    res.json(rows[0]);
+    res.json(normalizeItem(rows[0]));
   } catch (err) {
     next(err);
   }
@@ -48,34 +78,34 @@ async function getItemById(req, res, next) {
 
 async function createItem(req, res, next) {
   try {
-    const { name, sku, item_type_id, unit, price, description, stock_quantity } = req.body;
+    const name = String(req.body.name || '').trim();
+    const itemTypeId = req.body.item_type_id;
+    const purchaseDate = req.body.purchase_date;
+    const stockRaw = req.body.stock_available;
+    const active = toBool(req.body.active, true);
 
-    if (!name || !name.trim()) return res.status(400).json({ message: 'Name is required' });
-    if (!item_type_id) return res.status(400).json({ message: 'Item type is required' });
+    if (!name) return res.status(400).json({ message: 'Item name is required' });
+    if (!itemTypeId) return res.status(400).json({ message: 'Item type is required' });
+    if (!purchaseDate || !isValidDateString(String(purchaseDate))) {
+      return res.status(400).json({ message: 'Purchase date is required and must be valid (YYYY-MM-DD)' });
+    }
 
-    const qty = stock_quantity === '' || stock_quantity === undefined || stock_quantity === null
-      ? 0
-      : Number(stock_quantity);
-    if (Number.isNaN(qty) || qty < 0 || !Number.isInteger(qty)) {
-      return res.status(400).json({ message: 'Opening stock must be a whole number (0 or more)' });
+    const [typeRows] = await pool.query('SELECT id FROM item_types WHERE id = ?', [itemTypeId]);
+    if (typeRows.length === 0) return res.status(400).json({ message: 'Invalid item type' });
+
+    const stock = Number(stockRaw);
+    if (!Number.isInteger(stock) || stock < 0) {
+      return res.status(400).json({ message: 'Stock available cannot be negative and must be a whole number' });
     }
 
     const [result] = await pool.query(
-      `INSERT INTO items (name, sku, item_type_id, unit, price, description, stock_quantity)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        name.trim(),
-        sku || null,
-        item_type_id,
-        unit || null,
-        price === '' || price === undefined ? null : price,
-        description || null,
-        qty,
-      ]
+      `INSERT INTO items (name, item_type_id, purchase_date, stock_available, active)
+       VALUES (?, ?, ?, ?, ?)`,
+      [name, itemTypeId, purchaseDate, stock, active ? 1 : 0]
     );
 
-    const [rows] = await pool.query('SELECT * FROM items WHERE id = ?', [result.insertId]);
-    res.status(201).json(rows[0]);
+    const [rows] = await pool.query(`${ITEM_SELECT} WHERE i.id = ?`, [result.insertId]);
+    res.status(201).json(normalizeItem(rows[0]));
   } catch (err) {
     next(err);
   }
@@ -83,42 +113,36 @@ async function createItem(req, res, next) {
 
 async function updateItem(req, res, next) {
   try {
-    const { name, sku, item_type_id, unit, price, description, stock_quantity } = req.body;
+    const name = String(req.body.name || '').trim();
+    const itemTypeId = req.body.item_type_id;
+    const purchaseDate = req.body.purchase_date;
+    const stockRaw = req.body.stock_available;
+    const active = req.body.active;
 
-    if (!name || !name.trim()) return res.status(400).json({ message: 'Name is required' });
-    if (!item_type_id) return res.status(400).json({ message: 'Item type is required' });
-
-    // Build update dynamically so stock is only changed when the client sends it.
-    const fields = ['name = ?', 'sku = ?', 'item_type_id = ?', 'unit = ?', 'price = ?', 'description = ?'];
-    const values = [
-      name.trim(),
-      sku || null,
-      item_type_id,
-      unit || null,
-      price === '' || price === undefined ? null : price,
-      description || null,
-    ];
-
-    if (stock_quantity !== undefined) {
-      const qty = stock_quantity === '' || stock_quantity === null ? 0 : Number(stock_quantity);
-      if (Number.isNaN(qty) || qty < 0 || !Number.isInteger(qty)) {
-        return res.status(400).json({ message: 'Stock quantity must be a whole number (0 or more)' });
-      }
-      fields.push('stock_quantity = ?');
-      values.push(qty);
+    if (!name) return res.status(400).json({ message: 'Item name is required' });
+    if (!itemTypeId) return res.status(400).json({ message: 'Item type is required' });
+    if (!purchaseDate || !isValidDateString(String(purchaseDate))) {
+      return res.status(400).json({ message: 'Purchase date is required and must be valid (YYYY-MM-DD)' });
     }
 
-    values.push(req.params.id);
+    const [typeRows] = await pool.query('SELECT id FROM item_types WHERE id = ?', [itemTypeId]);
+    if (typeRows.length === 0) return res.status(400).json({ message: 'Invalid item type' });
+
+    const stock = Number(stockRaw);
+    if (!Number.isInteger(stock) || stock < 0) {
+      return res.status(400).json({ message: 'Stock available cannot be negative and must be a whole number' });
+    }
 
     const [result] = await pool.query(
-      `UPDATE items SET ${fields.join(', ')} WHERE id = ?`,
-      values
+      `UPDATE items
+       SET name = ?, item_type_id = ?, purchase_date = ?, stock_available = ?, active = ?
+       WHERE id = ?`,
+      [name, itemTypeId, purchaseDate, stock, toBool(active, true) ? 1 : 0, req.params.id]
     );
-
     if (result.affectedRows === 0) return res.status(404).json({ message: 'Item not found' });
 
-    const [rows] = await pool.query('SELECT * FROM items WHERE id = ?', [req.params.id]);
-    res.json(rows[0]);
+    const [rows] = await pool.query(`${ITEM_SELECT} WHERE i.id = ?`, [req.params.id]);
+    res.json(normalizeItem(rows[0]));
   } catch (err) {
     next(err);
   }
@@ -126,6 +150,16 @@ async function updateItem(req, res, next) {
 
 async function deleteItem(req, res, next) {
   try {
+    const [used] = await pool.query(
+      'SELECT id FROM purchase_items WHERE item_id = ? LIMIT 1',
+      [req.params.id]
+    );
+    if (used.length > 0) {
+      return res.status(400).json({
+        message: 'Cannot delete item because it is used in purchase history. Mark it Inactive instead.',
+      });
+    }
+
     const [result] = await pool.query('DELETE FROM items WHERE id = ?', [req.params.id]);
     if (result.affectedRows === 0) return res.status(404).json({ message: 'Item not found' });
     res.json({ message: 'Item deleted successfully' });

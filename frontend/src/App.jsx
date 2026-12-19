@@ -1,7 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import Sidebar from './components/Sidebar.jsx';
-import Dashboard from './pages/Dashboard.jsx';
 import ItemTypes from './pages/ItemTypes.jsx';
 import Items from './pages/Items.jsx';
 import AddItem from './pages/AddItem.jsx';
@@ -21,7 +20,7 @@ export default function App() {
         <Sidebar />
         <main className="main-content">
           <Routes>
-            <Route path="/" element={<Dashboard />} />
+            <Route path="/" element={<Navigate to="/item-types" replace />} />
             <Route path="/item-types" element={<ItemTypes />} />
             <Route path="/items" element={<Items />} />
             <Route path="/items/add" element={<AddItem />} />
@@ -31,7 +30,7 @@ export default function App() {
             <Route path="/purchases" element={<Purchases />} />
             <Route path="/purchases/:id" element={<PurchaseDetails />} />
             <Route path="/stock" element={<Stock />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to="/item-types" replace />} />
           </Routes>
         </main>
       </div>

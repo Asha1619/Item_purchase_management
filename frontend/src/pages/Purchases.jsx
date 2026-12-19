@@ -6,9 +6,9 @@ import { getPurchases } from '../services/purchaseService.js';
 
 function fmtDate(value) {
   if (!value) return '—';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
-  return d.toLocaleDateString();
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  return date.toLocaleDateString();
 }
 
 export default function Purchases() {
@@ -20,21 +20,24 @@ export default function Purchases() {
     let mounted = true;
     getPurchases()
       .then((data) => { if (mounted) setPurchases(Array.isArray(data) ? data : []); })
-      .catch((err) => { if (mounted) setError(err.response?.data?.message || err.message || 'Failed to load purchases.'); })
+      .catch((err) => {
+        if (mounted) setError(err.response?.data?.message || err.message || 'Failed to load purchases.');
+      })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, []);
 
   const columns = [
-    { key: 'id', header: 'ID', render: (r) => `#${r.id}` },
-    { key: 'purchase_date', header: 'Date', render: (r) => fmtDate(r.purchase_date) },
-    { key: 'supplier_name', header: 'Supplier', render: (r) => r.supplier_name || '—' },
-    { key: 'item_count', header: 'Items', render: (r) => r.item_count ?? r.items_count ?? '—' },
-    { key: 'total_amount', header: 'Total', render: (r) => (r.total_amount != null ? Number(r.total_amount).toFixed(2) : '—') },
+    { key: 'order_id', header: 'Order ID', render: (r) => r.order_id },
+    { key: 'purchase_date', header: 'Purchase Date', render: (r) => fmtDate(r.purchase_date) },
     {
       key: 'actions',
       header: 'Actions',
-      render: (row) => <Link className="btn btn-sm" to={`/purchases/${row.id}`}>View</Link>,
+      render: (row) => (
+        <div className="table-actions">
+          <Link className="btn btn-sm" to={`/purchases/${row.id}`}>View Details</Link>
+        </div>
+      ),
     },
   ];
 
@@ -42,7 +45,7 @@ export default function Purchases() {
     <div className="page">
       <PageHeader
         title="Purchases"
-        subtitle="Track purchase records."
+        subtitle="Purchase history. Purchases cannot be deleted."
         action={<Link className="btn btn-primary" to="/purchases/create">Create Purchase</Link>}
       />
       {error && <div className="alert alert-error">{error}</div>}
