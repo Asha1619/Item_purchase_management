@@ -8,7 +8,7 @@ A simple full-stack application for managing **Item Types, Items, Purchases/Orde
 - Item Master with: Item Code, Item Name, Item Type, Purchase Date, Stock Available, Cost Price, and Active/Inactive status.
 - Item actions: Create, View Details, Update, Activate/Deactivate, and Delete (only when the item has no purchase history).
 - Create one Purchase/Order with a unique Order ID, Customer Name, purchase date, and multiple items/quantities.
-- Enter a per-unit Selling Price for each purchase line; Total Selling Price is calculated as `quantity × selling price`.
+- Enter a per-unit MRP for each purchase line; Total MRP is calculated as `quantity × mrp`.
 - Backend validation: active item, positive quantity, sufficient stock, no negative stock, no duplicate items in one order.
 - Purchase creation uses a MySQL transaction: save purchase + purchase items + deduct stock together.
 - Purchase update adjusts stock using the difference between old and new quantity.
@@ -157,7 +157,7 @@ Create a purchase:
 ```bash
 curl -X POST http://localhost:5000/api/purchases ^
   -H "Content-Type: application/json" ^
-  -d "{\"order_id\":\"PO-00001\",\"customer_name\":\"Asha\",\"purchase_date\":\"2026-12-10\",\"items\":[{\"item_id\":1,\"quantity\":2,\"selling_price\":50000.00},{\"item_id\":2,\"quantity\":5,\"selling_price\":650.00}]}"
+  -d "{\"order_id\":\"PO-00001\",\"customer_name\":\"Asha\",\"purchase_date\":\"2026-12-10\",\"items\":[{\"item_id\":1,\"quantity\":2,\"mrp\":50000.00},{\"item_id\":2,\"quantity\":5,\"mrp\":650.00}]}"
 ```
 
 Update a purchase:
@@ -165,7 +165,7 @@ Update a purchase:
 ```bash
 curl -X PUT http://localhost:5000/api/purchases/1 ^
   -H "Content-Type: application/json" ^
-  -d "{\"order_id\":\"PO-00001\",\"customer_name\":\"Asha\",\"purchase_date\":\"2026-12-10\",\"items\":[{\"item_id\":1,\"quantity\":3,\"selling_price\":50000.00}]}"
+  -d "{\"order_id\":\"PO-00001\",\"customer_name\":\"Asha\",\"purchase_date\":\"2026-12-10\",\"items\":[{\"item_id\":1,\"quantity\":3,\"mrp\":50000.00}]}"
 ```
 
 ### Example error responses

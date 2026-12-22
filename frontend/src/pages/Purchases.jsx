@@ -31,7 +31,7 @@ export default function Purchases() {
     { key: 'order_id', header: 'Order ID', render: (r) => r.order_id },
     { key: 'customer_name', header: 'Customer Name', render: (r) => r.customer_name || '-' },
     { key: 'purchase_date', header: 'Purchase Date', render: (r) => fmtDate(r.purchase_date) },
-    { key: 'total_selling_price', header: 'Total Selling Price', render: (r) => Number(r.total_selling_price || 0).toFixed(2) },
+    { key: 'total_mrp', header: 'Total MRP', render: (r) => Number(r.total_mrp ?? r.total_selling_price ?? 0).toFixed(2) },
     {
       key: 'actions',
       header: 'Actions',

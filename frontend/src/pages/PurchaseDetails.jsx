@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import PageHeader from '../components/PageHeader.jsx';
 import Table from '../components/Table.jsx';
@@ -22,7 +22,7 @@ function toDateInput(value) {
   return `${y}-${m}-${d}`;
 }
 
-const emptyLine = () => ({ item_id: '', quantity: 1, selling_price: '' });
+const emptyLine = () => ({ item_id: '', quantity: 1, mrp: '' });
 
 export default function PurchaseDetails() {
   const { id } = useParams();
@@ -63,11 +63,11 @@ export default function PurchaseDetails() {
     [items, selectedIds]
   );
 
-  const totalSellingPrice = useMemo(() => {
+  const totalMrp = useMemo(() => {
     return form.items.reduce((sum, line) => {
       if (!line.item_id) return sum;
       const qty = Number(line.quantity);
-      const price = Number(line.selling_price);
+      const price = Number(line.mrp);
       const lineTotal = (Number.isFinite(qty) ? qty : 0) * (Number.isFinite(price) ? price : 0);
       return sum + lineTotal;
     }, 0);
@@ -80,7 +80,7 @@ export default function PurchaseDetails() {
       customer_name: purchase.customer_name || '',
       purchase_date: toDateInput(purchase.purchase_date),
       items: purchase.items.length
-        ? purchase.items.map((line) => ({ item_id: String(line.item_id), quantity: line.quantity, selling_price: line.selling_price ?? '' }))
+        ? purchase.items.map((line) => ({ item_id: String(line.item_id), quantity: line.quantity, mrp: line.mrp ?? line.selling_price ?? '' }))
         : [emptyLine()],
     });
     setError('');
@@ -129,13 +129,13 @@ export default function PurchaseDetails() {
 
       const item = itemsById.get(key);
       const quantity = Number(line.quantity);
-      const sellingPrice = Number(line.selling_price);
+      const mrp = Number(line.mrp);
       if (!item) return setError('Selected item was not found. Refresh and try again.');
       if (!Number.isInteger(quantity) || quantity <= 0) {
         return setError(`Quantity must be greater than zero for ${item.name}.`);
       }
-      if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
-        return setError(`Selling price must be 0 or more for ${item.name}.`);
+      if (!Number.isFinite(mrp) || mrp < 0) {
+        return setError(`MRP must be 0 or more for ${item.name}.`);
       }
 
       const previous = oldQty.get(key) || 0;
@@ -158,7 +158,7 @@ export default function PurchaseDetails() {
         items: lines.map((line) => ({
           item_id: Number(line.item_id),
           quantity: Number(line.quantity),
-          selling_price: Number(line.selling_price || 0),
+          mrp: Number(line.mrp || 0),
         })),
       });
       setPurchase(updated);
@@ -178,11 +178,11 @@ export default function PurchaseDetails() {
     { key: 'item_name', header: 'Item Name', render: (r) => r.item_name || '-' },
     { key: 'type_name', header: 'Item Type', render: (r) => r.type_name || '-' },
     { key: 'quantity', header: 'Quantity', render: (r) => r.quantity ?? '-' },
-    { key: 'selling_price', header: 'Selling Price (per unit)', render: (r) => Number(r.selling_price || 0).toFixed(2) },
+    { key: 'mrp', header: 'MRP (per unit)', render: (r) => Number(r.mrp ?? r.selling_price ?? 0).toFixed(2) },
     {
       key: 'line_total',
       header: 'Line Total',
-      render: (r) => ((Number(r.quantity) || 0) * (Number(r.selling_price) || 0)).toFixed(2),
+      render: (r) => ((Number(r.quantity) || 0) * (Number(r.mrp ?? r.selling_price) || 0)).toFixed(2),
     },
     { key: 'current_stock', header: 'Current Stock', render: (r) => r.current_stock ?? '-' },
   ];
@@ -258,8 +258,8 @@ export default function PurchaseDetails() {
                       </label>
 
                       <label className="field">
-                        <span>Selling Price *</span>
-                        <input type="number" min="0" step="0.01" value={line.selling_price} onChange={(e) => updateLine(index, { selling_price: e.target.value })} placeholder="0.00" />
+                        <span>MRP (per unit) *</span>
+                        <input type="number" min="0" step="0.01" value={line.mrp} onChange={(e) => updateLine(index, { mrp: e.target.value })} placeholder="0.00" />
                       </label>
 
                       <div className="field line-remove">
@@ -280,7 +280,7 @@ export default function PurchaseDetails() {
             </div>
 
             <p className="muted small-note">Stock is adjusted by the difference between the old and new quantity.</p>
-            <div className="muted" style={{ marginTop: 8 }}><strong>Total Selling Price:</strong> {totalSellingPrice.toFixed(2)}</div>
+            <div className="muted" style={{ marginTop: 8 }}><strong>Total MRP:</strong> {totalMrp.toFixed(2)}</div>
 
             <div className="form-actions">
               <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Update Purchase'}</button>
@@ -295,7 +295,7 @@ export default function PurchaseDetails() {
               <div><dt>Order ID</dt><dd>{purchase.order_id}</dd></div>
               <div><dt>Customer Name</dt><dd>{purchase.customer_name || '-'}</dd></div>
               <div><dt>Purchase Date</dt><dd>{fmtDate(purchase.purchase_date)}</dd></div>
-              <div><dt>Total Selling Price</dt><dd>{Number(purchase.total_selling_price || 0).toFixed(2)}</dd></div>
+              <div><dt>Total MRP</dt><dd>{Number(purchase.total_mrp ?? purchase.total_selling_price ?? 0).toFixed(2)}</dd></div>
             </dl>
 
             <h2 className="panel-title section-title">Purchase Items</h2>

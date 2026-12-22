@@ -12,7 +12,7 @@ function today() {
   return `${y}-${m}-${d}`;
 }
 
-const emptyLine = () => ({ item_id: '', quantity: 1, selling_price: '' });
+const emptyLine = () => ({ item_id: '', quantity: 1, mrp: '' });
 
 export default function CreatePurchase() {
   const navigate = useNavigate();
@@ -41,11 +41,11 @@ export default function CreatePurchase() {
     return map;
   }, [items]);
 
-  const totalSellingPrice = useMemo(() => {
+  const totalMrp = useMemo(() => {
     return lines.reduce((sum, line) => {
       if (!line.item_id) return sum;
       const qty = Number(line.quantity);
-      const price = Number(line.selling_price);
+      const price = Number(line.mrp);
       const lineTotal = (Number.isFinite(qty) ? qty : 0) * (Number.isFinite(price) ? price : 0);
       return sum + lineTotal;
     }, 0);
@@ -80,7 +80,7 @@ export default function CreatePurchase() {
 
       const item = itemsById.get(String(line.item_id));
       const quantity = Number(line.quantity);
-      const sellingPrice = Number(line.selling_price);
+      const mrp = Number(line.mrp);
       if (!item) return setError('Selected item was not found. Refresh and try again.');
       if (!(item.active === 1 || item.active === true)) {
         return setError(`Item is inactive and cannot be purchased: ${item.name}`);
@@ -88,8 +88,8 @@ export default function CreatePurchase() {
       if (!Number.isInteger(quantity) || quantity <= 0) {
         return setError(`Quantity must be greater than zero for ${item.name}.`);
       }
-      if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
-        return setError(`Selling price must be 0 or more for ${item.name}.`);
+      if (!Number.isFinite(mrp) || mrp < 0) {
+        return setError(`MRP must be 0 or more for ${item.name}.`);
       }
       if (quantity > Number(item.stock_available || 0)) {
         return setError(
@@ -107,7 +107,7 @@ export default function CreatePurchase() {
         items: selectedLines.map((line) => ({
           item_id: Number(line.item_id),
           quantity: Number(line.quantity),
-          selling_price: Number(line.selling_price || 0),
+          mrp: Number(line.mrp || 0),
         })),
       });
       navigate(`/purchases/${created.id}`);
@@ -190,13 +190,13 @@ export default function CreatePurchase() {
                     </label>
 
                     <label className="field">
-                      <span>Selling Price (per unit) *</span>
+                      <span>MRP (per unit) *</span>
                       <input
                         type="number"
                         min="0"
                         step="0.01"
-                        value={line.selling_price}
-                        onChange={(e) => updateLine(index, { selling_price: e.target.value })}
+                        value={line.mrp}
+                        onChange={(e) => updateLine(index, { mrp: e.target.value })}
                         placeholder="0.00"
                       />
                     </label>
@@ -213,7 +213,7 @@ export default function CreatePurchase() {
                     <div className="line-meta muted">
                       <span>Rate: {rate.toFixed(2)}</span>
                       <span>Stock: {available}</span>
-                      <span>Line Total: {((Number.isFinite(quantity) ? quantity : 0) * (Number.isFinite(Number(line.selling_price)) ? Number(line.selling_price) : 0)).toFixed(2)}</span>
+                      <span>Line Total: {((Number.isFinite(quantity) ? quantity : 0) * (Number.isFinite(Number(line.mrp)) ? Number(line.mrp) : 0)).toFixed(2)}</span>
                       {stockWarning && <span className="field-error">Insufficient stock (available: {available})</span>}
                     </div>
                   )}
@@ -223,7 +223,7 @@ export default function CreatePurchase() {
           </div>
 
           <div className="form-actions" style={{ justifyContent: 'space-between' }}>
-            <div className="muted"><strong>Total Selling Price:</strong> {totalSellingPrice.toFixed(2)}</div>
+            <div className="muted"><strong>Total MRP:</strong> {totalMrp.toFixed(2)}</div>
           </div>
         </div>
 

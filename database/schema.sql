@@ -1,5 +1,4 @@
--- Item & Purchase Management System
--- MySQL schema for a fresh installation.
+
 
 CREATE DATABASE IF NOT EXISTS item_purchase_db;
 USE item_purchase_db;
@@ -47,11 +46,11 @@ CREATE TABLE IF NOT EXISTS purchase_items (
   item_id INT NOT NULL,
   quantity INT NOT NULL,
   cost_price DECIMAL(10,2) NOT NULL DEFAULT 0,
-  selling_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+  mrp DECIMAL(12,2) NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT chk_purchase_items_qty_positive CHECK (quantity > 0),
   CONSTRAINT chk_purchase_items_cost_non_negative CHECK (cost_price >= 0),
-  CONSTRAINT chk_purchase_items_selling_non_negative CHECK (selling_price >= 0),
+  CONSTRAINT chk_purchase_items_mrp_non_negative CHECK (mrp >= 0),
   CONSTRAINT fk_purchase_items_purchase
     FOREIGN KEY (purchase_id) REFERENCES purchases(id)
     ON UPDATE CASCADE
@@ -62,6 +61,3 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     ON DELETE RESTRICT
 );
 
-CREATE INDEX idx_items_item_type_id ON items(item_type_id);
-CREATE INDEX idx_purchase_items_purchase_id ON purchase_items(purchase_id);
-CREATE INDEX idx_purchase_items_item_id ON purchase_items(item_id);

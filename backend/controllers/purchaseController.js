@@ -33,7 +33,7 @@ function normalizePurchaseItems(items) {
   for (const line of items) {
     const itemId = Number(line.item_id);
     const quantity = Number(line.quantity);
-    const sellingPrice = toMoney(line.selling_price ?? 0, 'Selling price');
+    const mrp = toMoney(line.mrp ?? line.selling_price ?? 0, 'MRP');
 
     if (!Number.isInteger(itemId) || itemId <= 0) {
       throw makeHttpError('Each item must be valid', 400);
@@ -46,7 +46,7 @@ function normalizePurchaseItems(items) {
     }
 
     seen.add(itemId);
-    lines.push({ item_id: itemId, quantity, selling_price: sellingPrice });
+    lines.push({ item_id: itemId, quantity, mrp });
   }
 
   return lines;
@@ -54,7 +54,7 @@ function normalizePurchaseItems(items) {
 
 async function getPurchaseItems(connection, purchaseId) {
   const [rows] = await connection.query(
-    `SELECT pi.id, pi.item_id, pi.quantity, pi.cost_price, pi.selling_price,
+    `SELECT pi.id, pi.item_id, pi.quantity, pi.cost_price, pi.mrp,
             i.name AS item_name, i.item_code, i.stock_available AS current_stock, i.active,
             t.type_name
      FROM purchase_items pi
@@ -73,7 +73,7 @@ async function getAllPurchases(req, res, next) {
       SELECT p.id, p.order_id, p.customer_name, p.purchase_date, p.created_at, p.updated_at,
              COUNT(pi.id) AS item_count,
              COALESCE(SUM(pi.quantity), 0) AS total_quantity,
-             COALESCE(SUM(pi.quantity * pi.selling_price), 0) AS total_selling_price
+             COALESCE(SUM(pi.quantity * pi.mrp), 0) AS total_mrp
       FROM purchases p
       LEFT JOIN purchase_items pi ON p.id = pi.purchase_id
       GROUP BY p.id
@@ -95,11 +95,11 @@ async function getPurchaseById(req, res, next) {
     if (purchases.length === 0) return res.status(404).json({ message: 'Purchase not found' });
 
     const items = await getPurchaseItems(pool, req.params.id);
-    const totalSellingPrice = items.reduce(
-      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.selling_price) || 0),
+    const totalMrp = items.reduce(
+      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.mrp) || 0),
       0
     );
-    res.json({ ...purchases[0], items, total_selling_price: Math.round(totalSellingPrice * 100) / 100 });
+    res.json({ ...purchases[0], items, total_mrp: Math.round(totalMrp * 100) / 100 });
   } catch (err) {
     next(err);
   }
@@ -154,12 +154,12 @@ async function createPurchase(req, res, next) {
     for (const line of lines) {
       const item = lockedItems.get(line.item_id);
       const costPrice = toMoney(item.cost_price ?? 0, 'Cost price');
-      const sellingPrice = toMoney(line.selling_price ?? 0, 'Selling price');
+      const mrp = toMoney(line.mrp ?? 0, 'MRP');
 
       await connection.query(
-        `INSERT INTO purchase_items (purchase_id, item_id, quantity, cost_price, selling_price)
+        `INSERT INTO purchase_items (purchase_id, item_id, quantity, cost_price, mrp)
          VALUES (?, ?, ?, ?, ?)`,
-        [purchaseId, line.item_id, line.quantity, costPrice, sellingPrice]
+        [purchaseId, line.item_id, line.quantity, costPrice, mrp]
       );
 
       const [updateResult] = await connection.query(
@@ -180,11 +180,11 @@ async function createPurchase(req, res, next) {
       [purchaseId]
     );
     const items = await getPurchaseItems(connection, purchaseId);
-    const totalSellingPrice = items.reduce(
-      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.selling_price) || 0),
+    const totalMrp = items.reduce(
+      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.mrp) || 0),
       0
     );
-    res.status(201).json({ ...createdRows[0], items, total_selling_price: Math.round(totalSellingPrice * 100) / 100 });
+    res.status(201).json({ ...createdRows[0], items, total_mrp: Math.round(totalMrp * 100) / 100 });
   } catch (err) {
     try { await connection.rollback(); } catch (_) { /* ignore */ }
     next(err);
@@ -286,11 +286,11 @@ async function updatePurchase(req, res, next) {
     for (const line of newLines) {
       const item = itemRows.get(line.item_id);
       const costPrice = toMoney(item.cost_price ?? 0, 'Cost price');
-      const sellingPrice = toMoney(line.selling_price ?? 0, 'Selling price');
+      const mrp = toMoney(line.mrp ?? 0, 'MRP');
       await connection.query(
-        `INSERT INTO purchase_items (purchase_id, item_id, quantity, cost_price, selling_price)
+        `INSERT INTO purchase_items (purchase_id, item_id, quantity, cost_price, mrp)
          VALUES (?, ?, ?, ?, ?)`,
-        [purchaseId, line.item_id, line.quantity, costPrice, sellingPrice]
+        [purchaseId, line.item_id, line.quantity, costPrice, mrp]
       );
     }
 
@@ -306,11 +306,11 @@ async function updatePurchase(req, res, next) {
       [purchaseId]
     );
     const items = await getPurchaseItems(connection, purchaseId);
-    const totalSellingPrice = items.reduce(
-      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.selling_price) || 0),
+    const totalMrp = items.reduce(
+      (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.mrp) || 0),
       0
     );
-    res.json({ ...updatedRows[0], items, total_selling_price: Math.round(totalSellingPrice * 100) / 100 });
+    res.json({ ...updatedRows[0], items, total_mrp: Math.round(totalMrp * 100) / 100 });
   } catch (err) {
     try { await connection.rollback(); } catch (_) { /* ignore */ }
     next(err);
